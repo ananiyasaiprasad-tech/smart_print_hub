@@ -51,6 +51,7 @@ app.*.map.json
 node_modules/
 .env
 .env.*
+!.env.example
 
 # Flutter
 .dart_tool/
