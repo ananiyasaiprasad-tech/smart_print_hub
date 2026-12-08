@@ -68,20 +68,43 @@ if (shopCount === 0) {
 const defaultAccounts = [
   {
     shopName: "Quick Print Center",
-    username: "quickprint",
-    password: "Quick@123",
+    username: process.env.QUICKPRINT_USERNAME,
+    password: process.env.QUICKPRINT_PASSWORD,
   },
   {
     shopName: "Sri Lakshmi Xerox",
-    username: "srilakshmi",
-    password: "Lakshmi@123",
+    username: process.env.SRILAKSHMI_USERNAME,
+    password: process.env.SRILAKSHMI_PASSWORD,
   },
   {
     shopName: "Campus Print Hub",
-    username: "campusprint",
-    password: "Campus@123",
+    username: process.env.CAMPUSPRINT_USERNAME,
+    password: process.env.CAMPUSPRINT_PASSWORD,
   },
 ];
+
+for (const account of defaultAccounts) {
+  if (!account.username || !account.password) {
+    throw new Error("Shop login credentials are missing in .env");
+  }
+
+  const existingAccount = await shopAccountsCollection.findOne({
+    username: account.username,
+  });
+
+  if (!existingAccount) {
+    const hashedPassword = await bcrypt.hash(account.password, 10);
+
+    await shopAccountsCollection.insertOne({
+      shopName: account.shopName,
+      username: account.username,
+      password: hashedPassword,
+      createdAt: new Date(),
+    });
+
+    console.log(`Shop account created: ${account.username}`);
+  }
+}
 
 for (const account of defaultAccounts) {
   const existingAccount = await shopAccountsCollection.findOne({
