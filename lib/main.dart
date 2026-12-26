@@ -6,6 +6,8 @@ import 'package:file_picker/file_picker.dart';
 import 'shop_login_screen.dart';
 import 'profile_screen.dart';
 import 'all_shops_screen.dart';
+import 'shop_map_screen.dart';
+import 'delivery_partner_login_screen.dart';
 
 
 void main() {
@@ -196,6 +198,33 @@ class HomeScreen extends StatelessWidget {
             ),
           const SizedBox(height: 15),
 
+  SizedBox(
+  width: double.infinity,
+  child: ElevatedButton.icon(
+    onPressed: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const ShopMapScreen(),
+        ),
+      );
+    },
+    icon: const Icon(Icons.map_outlined),
+    label: const Text(
+      'View Shops on Map',
+      style: TextStyle(fontWeight: FontWeight.bold),
+    ),
+    style: ElevatedButton.styleFrom(
+      backgroundColor: Colors.blue,
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: 15),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+    ),
+  ),
+),        
+
 SizedBox(
   width: double.infinity,
   child: ElevatedButton.icon(
@@ -222,6 +251,40 @@ SizedBox(
     icon: const Icon(Icons.store),
     label: const Text(
       'Shop Order Management',
+      style: TextStyle(
+        fontWeight: FontWeight.bold,
+      ),
+    ),
+    style: ElevatedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(
+        vertical: 15,
+      ),
+      backgroundColor: Colors.blue,
+      foregroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+    ),
+  ),
+),
+
+const SizedBox(height: 10),
+
+SizedBox(
+  width: double.infinity,
+  child: ElevatedButton.icon(
+    onPressed: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              const DeliveryPartnerLoginScreen(),
+        ),
+      );
+    },
+    icon: const Icon(Icons.delivery_dining),
+    label: const Text(
+      'Delivery Partner Login',
       style: TextStyle(
         fontWeight: FontWeight.bold,
       ),
@@ -1818,7 +1881,8 @@ Row(
 
 // ================= ORDER SUMMARY SCREEN =================
 
-class OrderSummaryScreen extends StatelessWidget {
+
+class OrderSummaryScreen extends StatefulWidget {
   final String fileName;
   final String shopName;
   final double price;
@@ -1843,7 +1907,20 @@ class OrderSummaryScreen extends StatelessWidget {
   });
 
   @override
+  State<OrderSummaryScreen> createState() =>
+      _OrderSummaryScreenState();
+}
+
+class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
+
+  String deliveryOption = 'Self-Pickup';
+
+  @override
   Widget build(BuildContext context) {
+
+    final double totalAmount =
+        widget.price + 5 + (widget.isEmergency ? 30.0 : 0.0);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF7F4EE),
 
@@ -1892,7 +1969,7 @@ class OrderSummaryScreen extends StatelessWidget {
 
             _infoCard(
               icon: Icons.description_outlined,
-              title: fileName,
+              title: widget.fileName,
               subtitle: 'Selected document',
             ),
 
@@ -1905,7 +1982,7 @@ class OrderSummaryScreen extends StatelessWidget {
 
             _infoCard(
               icon: Icons.store_outlined,
-              title: shopName,
+              title: widget.shopName,
               subtitle: '⭐ 4.7  •  0.8 km  •  Open',
             ),
 
@@ -1930,35 +2007,108 @@ class OrderSummaryScreen extends StatelessWidget {
 
                   _detailRow(
                     'Number of Copies',
-                    copies.toString(),
+                    widget.copies.toString(),
                   ),
 
                   const Divider(height: 25),
 
                   _detailRow(
                     'Color',
-                    colorMode,
+                    widget.colorMode,
                   ),
 
                   const Divider(height: 25),
 
                   _detailRow(
                     'Print Side',
-                    printSide,
+                    widget.printSide,
                   ),
 
                   const Divider(height: 25),
 
                   _detailRow(
                     'Paper Size',
-                    paperSize,
+                    widget.paperSize,
                   ),
 
                   const Divider(height: 25),
 
                   _detailRow(
                     'Page Range',
-                    pageRange,
+                    widget.pageRange,
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 25),
+
+            // Delivery option
+            _sectionTitle('Delivery Option'),
+
+            const SizedBox(height: 10),
+
+            Material(
+  color: Colors.white,
+  borderRadius: BorderRadius.circular(16),
+  clipBehavior: Clip.antiAlias,
+  child: Column(
+                children: [
+
+                  RadioListTile<String>(
+                    value: 'Self-Pickup',
+                    groupValue: deliveryOption,
+
+                    onChanged: (value) {
+                      setState(() {
+                        deliveryOption = value!;
+                      });
+                    },
+
+                    title: const Text(
+                      'Self-Pickup',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+
+                    subtitle: const Text(
+                      'Collect your printed documents from the shop.',
+                    ),
+
+                    secondary: const Icon(
+                      Icons.store,
+                      color: Colors.blue,
+                    ),
+                  ),
+
+                  const Divider(height: 1),
+
+                  RadioListTile<String>(
+                    value: 'Home Delivery',
+                    groupValue: deliveryOption,
+
+                    onChanged: (value) {
+                      setState(() {
+                        deliveryOption = value!;
+                      });
+                    },
+
+                    title: const Text(
+                      'Home Delivery',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+
+                    subtitle: const Text(
+                      'Get your printed documents delivered to your home.',
+                    ),
+
+                    secondary: const Icon(
+                      Icons.delivery_dining,
+                      color: Colors.blue,
+                    ),
                   ),
                 ],
               ),
@@ -1985,7 +2135,7 @@ class OrderSummaryScreen extends StatelessWidget {
 
                   _priceRow(
                     'Printing Cost',
-                    price,
+                    widget.price,
                   ),
 
                   const SizedBox(height: 12),
@@ -1995,13 +2145,14 @@ class OrderSummaryScreen extends StatelessWidget {
                     5.0,
                   ),
 
-                  if (isEmergency) ...[
-  const SizedBox(height: 12),
-  _priceRow(
-    'Emergency Surcharge',
-    30.0,
-  ),
-],
+                  if (widget.isEmergency) ...[
+                    const SizedBox(height: 12),
+
+                    _priceRow(
+                      'Emergency Surcharge',
+                      30.0,
+                    ),
+                  ],
 
                   const Divider(height: 25),
 
@@ -2020,7 +2171,8 @@ class OrderSummaryScreen extends StatelessWidget {
                       ),
 
                       Text(
-                        '₹${(price + 5 + (isEmergency ? 30.0 : 0.0)).toStringAsFixed(2)}',
+                        '₹${totalAmount.toStringAsFixed(2)}',
+
                         style: const TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
@@ -2041,32 +2193,37 @@ class OrderSummaryScreen extends StatelessWidget {
               height: 55,
 
               child: ElevatedButton(
+
                 onPressed: () {
+
                   Navigator.push(
-                   context,
-                   MaterialPageRoute(
-                    builder: (context) => PaymentScreen(
-                      fileName: fileName,
-                      shopName: shopName,
-                      totalAmount: price + 5 + (isEmergency ? 30.0 : 0.0),
-                      copies: copies,
-                      colorMode: colorMode,
-                      printSide: printSide,
-                      paperSize: paperSize,
-                      pageRange: pageRange,
-                      isEmergency: true,
-                     ),
+                    context,
+
+                    MaterialPageRoute(
+                      builder: (context) => PaymentScreen(
+
+                        fileName: widget.fileName,
+                        shopName: widget.shopName,
+                        totalAmount: widget.price + 5 +
+      (widget.isEmergency ? 30.0 : 0.0),
+                        copies: widget.copies,
+                        colorMode: widget.colorMode,
+                        printSide: widget.printSide,
+                        paperSize: widget.paperSize,
+                        pageRange: widget.pageRange,
+                        isEmergency: widget.isEmergency,
+                        deliveryOption: deliveryOption,
+                      ),
                     ),
-                   );
-                  },
+                  );
+                },
 
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.blue,
                   foregroundColor: Colors.white,
 
                   shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
 
@@ -2131,8 +2288,7 @@ class OrderSummaryScreen extends StatelessWidget {
 
             decoration: BoxDecoration(
               color: Colors.blue.shade50,
-              borderRadius:
-                  BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(12),
             ),
 
             child: Icon(
@@ -2146,8 +2302,7 @@ class OrderSummaryScreen extends StatelessWidget {
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
 
               children: [
 
@@ -2177,13 +2332,9 @@ class OrderSummaryScreen extends StatelessWidget {
   }
 
   // Printing details row
-  Widget _detailRow(
-    String title,
-    String value,
-  ) {
+  Widget _detailRow(String title, String value) {
     return Row(
-      mainAxisAlignment:
-          MainAxisAlignment.spaceBetween,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
       children: [
 
@@ -2205,13 +2356,9 @@ class OrderSummaryScreen extends StatelessWidget {
   }
 
   // Price row
-  Widget _priceRow(
-    String title,
-    double amount,
-  ) {
+  Widget _priceRow(String title, double amount) {
     return Row(
-      mainAxisAlignment:
-          MainAxisAlignment.spaceBetween,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
       children: [
 
@@ -2423,6 +2570,7 @@ Widget _buildOrderProgress(String status) {
 
   @override
   Widget build(BuildContext context) {
+    String deliveryOption = 'Self-Pickup';
     return Scaffold(
       backgroundColor: const Color(0xFFF7F4EE),
 

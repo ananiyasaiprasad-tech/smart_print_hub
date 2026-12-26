@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'delivery_partner_screen.dart';
 import 'dart:convert';
 
 class PaymentScreen extends StatefulWidget {
@@ -11,6 +12,7 @@ class PaymentScreen extends StatefulWidget {
   final String printSide;
   final String paperSize;
   final String pageRange;
+  final String deliveryOption;
   final bool isEmergency;
 
   const PaymentScreen({
@@ -23,6 +25,7 @@ class PaymentScreen extends StatefulWidget {
     required this.printSide,
     required this.paperSize,
     required this.pageRange,
+    required this.deliveryOption,
     required this.isEmergency,
   });
 
@@ -112,6 +115,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   ),
 
                   const Divider(height: 25),
+
+                  _summaryRow(
+  'Delivery Option',
+  widget.deliveryOption,
+),
+
+const Divider(height: 25),
 
                   Row(
                     mainAxisAlignment:
@@ -208,6 +218,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                      'amount': widget.totalAmount,
                      'paymentMethod': selectedPayment,
                      'status': 'Confirmed',
+                     'deliveryOption': widget.deliveryOption,
                      'isEmergency': widget.isEmergency,
 
                      // Printing details
@@ -239,6 +250,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                        paperSize: widget.paperSize,
                        pageRange: widget.pageRange,
                        paymentMethod: selectedPayment,
+                       deliveryOption: widget.deliveryOption,
                        isEmergency: widget.isEmergency,
                       ),
                     ),
@@ -443,6 +455,7 @@ class PaymentSuccessScreen extends StatelessWidget {
   final String paperSize;
   final String pageRange;
   final String paymentMethod;
+  final String deliveryOption;
   final bool isEmergency;
 
   const PaymentSuccessScreen({
@@ -457,6 +470,7 @@ class PaymentSuccessScreen extends StatelessWidget {
     required this.paperSize,
     required this.pageRange,
     required this.paymentMethod,
+    required this.deliveryOption,
     required this.isEmergency,
   });
 
@@ -591,16 +605,23 @@ class PaymentSuccessScreen extends StatelessWidget {
                   const Divider(height: 25),
 
                   _confirmationRow(
-                    'Payment',
-                    paymentMethod,
-                  ),
+  'Payment',
+  paymentMethod,
+),
 
-                  const Divider(height: 25),
+const Divider(height: 25),
 
-                  _confirmationRow(
-                    'Status',
-                    'Confirmed',
-                  ),
+_confirmationRow(
+  'Delivery Option',
+  deliveryOption,
+),
+
+const Divider(height: 25),
+
+_confirmationRow(
+  'Status',
+  'Confirmed',
+),
 
                   const Divider(height: 25),
 
@@ -667,22 +688,35 @@ class PaymentSuccessScreen extends StatelessWidget {
               height: 55,
 
               child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.popUntil(
-                    context,
-                    (route) => route.isFirst,
-                  );
-                },
+               onPressed: () {
+  if (deliveryOption == 'Home Delivery') {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => DeliveryPartnerScreen(
+          orderId: orderId,
+        ),
+      ),
+    );
+  } else {
+    Navigator.popUntil(
+      context,
+      (route) => route.isFirst,
+    );
+  }
+}, 
 
                 icon: const Icon(Icons.receipt_long),
 
-                label: const Text(
-                  'Back to Home',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                label: Text(
+  deliveryOption == 'Home Delivery'
+      ? 'View Delivery Partners'
+      : 'Back to Home',
+  style: const TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.bold,
+  ),
+),
 
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.blue,

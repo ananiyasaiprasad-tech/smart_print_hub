@@ -64,6 +64,46 @@ if (shopCount === 0) {
   console.log("Default shops inserted successfully!");
 }
 
+
+// Add demo GPS coordinates to existing shops
+// These are temporary testing locations, not actual shop addresses.
+
+const demoShopLocations = [
+  {
+    name: "Quick Print Center",
+    latitude: 13.0827,
+    longitude: 80.2707,
+  },
+  {
+    name: "Sri Lakshmi Xerox",
+    latitude: 13.0850,
+    longitude: 80.2730,
+  },
+  {
+    name: "Campus Print Hub",
+    latitude: 13.0800,
+    longitude: 80.2680,
+  },
+];
+
+for (const shop of demoShopLocations) {
+  await shopsCollection.updateOne(
+    {
+      name: shop.name,
+      latitude: { $exists: false },
+    },
+    {
+      $set: {
+        latitude: shop.latitude,
+        longitude: shop.longitude,
+        locationIsDemo: true,
+      },
+    }
+  );
+}
+
+console.log("Demo shop locations added successfully!");
+
 // Create default shop login accounts
 const defaultAccounts = [
   {
@@ -237,6 +277,7 @@ app.post("/api/orders", async (req, res) => {
       shopName: order.shopName,
       amount: order.amount,
       paymentMethod: order.paymentMethod,
+      deliveryOption: order.deliveryOption,
       status: order.status,
       
 
@@ -253,6 +294,10 @@ app.post("/api/orders", async (req, res) => {
 
       createdAt: new Date(),
     });
+    console.log("ORDER INSERTED SUCCESSFULLY!");
+console.log("MongoDB Order ID:", result.insertedId);
+console.log("Database: SmartPrintHub");
+console.log("Collection: orders");
 
     res.status(201).json({
       message: "Order saved successfully",
@@ -284,6 +329,63 @@ app.get("/api/orders", async (req, res) => {
     });
   }
 });
+
+
+// Save Delivery Partner Request API
+app.put("/api/orders/:id/delivery-request", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { partnerName } = req.body;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({
+        message: "Invalid order ID",
+      });
+    }
+
+    if (!partnerName) {
+      return res.status(400).json({
+        message: "Delivery partner name is required",
+      });
+    }
+
+    const result = await ordersCollection.updateOne(
+      {
+        _id: new ObjectId(id),
+        deliveryOption: "Home Delivery",
+      },
+      {
+        $set: {
+          deliveryPartner: partnerName,
+          deliveryStatus: "Requested",
+          deliveryRequestedAt: new Date(),
+        },
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        message: "Home delivery order not found",
+      });
+    }
+
+    console.log("Delivery partner request saved!");
+    console.log("Partner:", partnerName);
+    console.log("Order ID:", id);
+
+    res.status(200).json({
+      message: "Delivery partner request saved successfully",
+    });
+
+  } catch (error) {
+    console.error("Delivery request error:", error);
+
+    res.status(500).json({
+      message: "Failed to save delivery request",
+    });
+  }
+});
+
 
 
 /* Get Orders for the Logged-in Shop */
