@@ -8,6 +8,7 @@ import 'profile_screen.dart';
 import 'all_shops_screen.dart';
 import 'shop_map_screen.dart';
 import 'delivery_partner_login_screen.dart';
+import 'live_delivery_tracking_screen.dart';
 
 
 void main() {
@@ -2568,6 +2569,108 @@ Widget _buildOrderProgress(String status) {
   );
 }
 
+
+int getDeliveryStatusStep(String status) {
+  switch (status.toLowerCase()) {
+    case 'requested':
+      return 0;
+    case 'accepted':
+      return 1;
+    case 'handed over':
+      return 2;
+    case 'picked up':
+      return 3;
+    case 'delivered':
+      return 4;
+    default:
+      return -1;
+  }
+}
+
+Widget _buildDeliveryProgress(String status) {
+  final int currentStep = getDeliveryStatusStep(status);
+
+  final List<String> steps = [
+    'Delivery Requested',
+    'Partner Accepted',
+    'Handed Over by Shop',
+    'Picked Up by Partner',
+    'Delivered',
+  ];
+
+  final List<IconData> icons = [
+    Icons.local_shipping_outlined,
+    Icons.check_circle_outline,
+    Icons.inventory_2_outlined,
+    Icons.delivery_dining,
+    Icons.done_all,
+  ];
+
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'Delivery Status: $status',
+        style: const TextStyle(
+          fontWeight: FontWeight.bold,
+          color: Colors.blue,
+        ),
+      ),
+
+      const SizedBox(height: 15),
+
+      Column(
+        children: List.generate(steps.length, (index) {
+          final bool completed = index <= currentStep;
+          final bool isLast = index == steps.length - 1;
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Column(
+                children: [
+                  Icon(
+                    completed ? Icons.check_circle : icons[index],
+                    color: completed ? Colors.green : Colors.grey,
+                    size: 24,
+                  ),
+
+                  if (!isLast)
+                    Container(
+                      width: 2,
+                      height: 35,
+                      color: index < currentStep
+                          ? Colors.green
+                          : Colors.grey.shade300,
+                    ),
+                ],
+              ),
+
+              const SizedBox(width: 12),
+
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  steps[index],
+                  style: TextStyle(
+                    fontWeight: completed
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                    color: completed
+                        ? Colors.black87
+                        : Colors.grey,
+                  ),
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
+    ],
+  );
+}
+
+
   @override
   Widget build(BuildContext context) {
     String deliveryOption = 'Self-Pickup';
@@ -2833,11 +2936,75 @@ Widget _buildOrderProgress(String status) {
 
                                   const SizedBox(height: 16),
 
-                                  _buildOrderProgress(status),
+                                  
+_buildOrderProgress(status),
 
-                                  const SizedBox(height: 18),
+const SizedBox(height: 18),
 
-                                  const Divider(),
+if (getValue(
+  order['deliveryOption'],
+  'Self-Pickup',
+) == 'Home Delivery') ...[
+  const Divider(),
+
+  const SizedBox(height: 16),
+
+  const Text(
+    'Delivery Progress',
+    style: TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.bold,
+    ),
+  ),
+
+  const SizedBox(height: 16),
+
+  _buildDeliveryProgress(
+    getValue(
+      order['deliveryStatus'],
+      'Waiting for Delivery Request',
+    ),
+  ),
+
+  const SizedBox(height: 18),
+
+  if ([
+  'Picked Up',
+  'Delivered',
+].contains(
+  getValue(order['deliveryStatus'], ''),
+)) ...[
+  SizedBox(
+    width: double.infinity,
+    child: ElevatedButton.icon(
+      onPressed: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) =>
+                LiveDeliveryTrackingScreen(
+              orderId: order['_id'].toString(),
+            ),
+          ),
+        );
+      },
+      icon: const Icon(Icons.location_on),
+      label: const Text('Track Delivery'),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: Colors.blue,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(
+          vertical: 14,
+        ),
+      ),
+    ),
+  ),
+  const SizedBox(height: 18),
+],
+],
+
+const Divider(),
+
 
                                   const SizedBox(height: 10),
 
@@ -3091,6 +3258,7 @@ Widget _buildOrderProgress(String status) {
 
 // ================= SHOP ORDER MANAGEMENT SCREEN =================
 
+
 class ShopOrdersScreen extends StatefulWidget {
   final String token;
   final String shopName;
@@ -3118,6 +3286,8 @@ class _ShopOrdersScreenState extends State<ShopOrdersScreen> {
   }
 
   Future<void> fetchOrders() async {
+    if (!mounted) return;
+
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -3126,10 +3296,12 @@ class _ShopOrdersScreenState extends State<ShopOrdersScreen> {
     try {
       final response = await http.get(
         Uri.parse('http://localhost:5000/api/shop/orders'),
-  headers: {
-    'Authorization': 'Bearer ${widget.token}',
-  },
-);
+        headers: {
+          'Authorization': 'Bearer ${widget.token}',
+        },
+      );
+
+      if (!mounted) return;
 
       if (response.statusCode == 200) {
         setState(() {
@@ -3143,6 +3315,8 @@ class _ShopOrdersScreenState extends State<ShopOrdersScreen> {
         });
       }
     } catch (e) {
+      if (!mounted) return;
+
       setState(() {
         errorMessage = 'Unable to connect to server.';
         isLoading = false;
@@ -3151,7 +3325,9 @@ class _ShopOrdersScreenState extends State<ShopOrdersScreen> {
   }
 
   Future<void> updateOrderStatus(
-      String orderId, String newStatus) async {
+    String orderId,
+    String newStatus,
+  ) async {
     setState(() {
       updatingOrderId = orderId;
     });
@@ -3170,6 +3346,8 @@ class _ShopOrdersScreenState extends State<ShopOrdersScreen> {
         }),
       );
 
+      if (!mounted) return;
+
       if (response.statusCode == 200) {
         await fetchOrders();
 
@@ -3183,12 +3361,12 @@ class _ShopOrdersScreenState extends State<ShopOrdersScreen> {
           ),
         );
       } else {
-        if (!mounted) return;
+        final data = json.decode(response.body);
 
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Failed to update order status.',
+              data['message'] ?? 'Failed to update order status.',
             ),
           ),
         );
@@ -3198,9 +3376,68 @@ class _ShopOrdersScreenState extends State<ShopOrdersScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Unable to connect to server.',
+          content: Text('Unable to connect to server.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          updatingOrderId = null;
+        });
+      }
+    }
+  }
+
+  // Shop hands over the document to the delivery partner
+  Future<void> handoverToDeliveryPartner(String orderId) async {
+    setState(() {
+      updatingOrderId = orderId;
+    });
+
+    try {
+      final response = await http.put(
+        Uri.parse(
+          'http://localhost:5000/api/shop/orders/$orderId/handover',
+        ),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ${widget.token}',
+        },
+      );
+
+      if (!mounted) return;
+
+      if (response.statusCode == 200) {
+        await fetchOrders();
+
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Document handed over to delivery partner successfully!',
+            ),
+            backgroundColor: Colors.green,
           ),
+        );
+      } else {
+        final data = json.decode(response.body);
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              data['message'] ?? 'Failed to hand over document.',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to connect to server.'),
         ),
       );
     } finally {
@@ -3255,8 +3492,7 @@ class _ShopOrdersScreenState extends State<ShopOrdersScreen> {
       return const SizedBox.shrink();
     }
 
-    final bool isUpdating =
-        updatingOrderId == orderId;
+    final bool isUpdating = updatingOrderId == orderId;
 
     return SizedBox(
       width: double.infinity,
@@ -3294,147 +3530,144 @@ class _ShopOrdersScreenState extends State<ShopOrdersScreen> {
     );
   }
 
-Widget _statCard(
-  String title,
-  String value,
-  IconData icon,
-  Color color,
-) {
-  return Card(
-    elevation: 2,
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 25,
-              fontWeight: FontWeight.bold,
+  Widget _statCard(
+    String title,
+    String value,
+    IconData icon,
+    Color color,
+  ) {
+    return Card(
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color, size: 28),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 25,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 13),
-          ),
-        ],
+            Text(
+              title,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final int totalOrders = orders.length;
 
-final int pendingOrders = orders.where((order) {
-  final status = order['status']?.toString() ?? 'Confirmed';
-  return status == 'Confirmed';
-}).length;
+    final int pendingOrders = orders.where((order) {
+      return order['status']?.toString() == 'Confirmed';
+    }).length;
 
-final int printingOrders = orders.where((order) {
-  return order['status']?.toString() == 'Printing';
-}).length;
+    final int printingOrders = orders.where((order) {
+      return order['status']?.toString() == 'Printing';
+    }).length;
 
-final int completedOrders = orders.where((order) {
-  return order['status']?.toString() == 'Completed';
-}).length;
+    final int completedOrders = orders.where((order) {
+      return order['status']?.toString() == 'Completed';
+    }).length;
 
-final double totalRevenue = orders
-    .where((order) => order['status']?.toString() == 'Completed')
-    .fold<double>(
+    final double totalRevenue = orders
+        .where((order) =>
+            order['status']?.toString() == 'Completed')
+        .fold<double>(
       0.0,
       (total, order) {
         final amount = double.tryParse(
-          order['amount']?.toString() ?? '0',
-        ) ?? 0.0;
+              order['amount']?.toString() ?? '0',
+            ) ??
+            0.0;
 
         return total + amount;
       },
     );
+
     return Scaffold(
       backgroundColor: const Color(0xFFF7F4EE),
 
       appBar: AppBar(
-  title: Text(
-    '${widget.shopName} Orders',
-    style: const TextStyle(
-      fontWeight: FontWeight.bold,
-      fontSize: 18,
-    ),
-  ),
-  backgroundColor: const Color(0xFFF7F4EE),
-  elevation: 0,
-  actions: [
-    IconButton(
-      onPressed: fetchOrders,
-      tooltip: 'Refresh Orders',
-      icon: const Icon(Icons.refresh),
-    ),
-    IconButton(
-      onPressed: () {
-        showDialog(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Logout'),
-            content: const Text(
-              'Are you sure you want to logout?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                },
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  Navigator.pop(context);
-                },
-                child: const Text('Logout'),
-              ),
-            ],
+        title: Text(
+          '${widget.shopName} Orders',
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
           ),
-        );
-      },
-      tooltip: 'Logout',
-      icon: const Icon(Icons.logout),
-    ),
-  ],
-),
+        ),
+        backgroundColor: const Color(0xFFF7F4EE),
+        elevation: 0,
+        actions: [
+          IconButton(
+            onPressed: fetchOrders,
+            tooltip: 'Refresh Orders',
+            icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Logout'),
+                  content: const Text(
+                    'Are you sure you want to logout?',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(dialogContext);
+                      },
+                      child: const Text('Cancel'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(dialogContext);
+                        Navigator.pop(context);
+                      },
+                      child: const Text('Logout'),
+                    ),
+                  ],
+                ),
+              );
+            },
+            tooltip: 'Logout',
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
 
       body: isLoading
           ? const Center(
               child: CircularProgressIndicator(),
             )
-
           : errorMessage != null
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Column(
-                      mainAxisAlignment:
-                          MainAxisAlignment.center,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Icon(
                           Icons.error_outline,
                           size: 60,
                           color: Colors.red,
                         ),
-
                         const SizedBox(height: 15),
-
                         Text(
                           errorMessage!,
                           textAlign: TextAlign.center,
                         ),
-
                         const SizedBox(height: 20),
-
                         ElevatedButton.icon(
                           onPressed: fetchOrders,
                           icon: const Icon(Icons.refresh),
@@ -3444,7 +3677,6 @@ final double totalRevenue = orders
                     ),
                   ),
                 )
-
               : orders.isEmpty
                   ? const Center(
                       child: Text(
@@ -3455,140 +3687,145 @@ final double totalRevenue = orders
                         ),
                       ),
                     )
-
                   : RefreshIndicator(
                       onRefresh: fetchOrders,
-
                       child: ListView.builder(
                         padding: const EdgeInsets.all(16),
                         itemCount: orders.length + 1,
-
                         itemBuilder: (context, index) {
                           if (index == 0) {
-  return Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          widget.shopName,
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 1.7,
-          children: [
-            _statCard(
-              'Total Orders',
-              totalOrders.toString(),
-              Icons.receipt_long,
-              Colors.blue,
-            ),
-            _statCard(
-              'Pending',
-              pendingOrders.toString(),
-              Icons.pending_actions,
-              Colors.orange,
-            ),
-            _statCard(
-              'Printing',
-              printingOrders.toString(),
-              Icons.print,
-              Colors.green,
-            ),
-            _statCard(
-              'Completed',
-              completedOrders.toString(),
-              Icons.check_circle,
-              Colors.purple,
-            ),
-            _statCard(
-              'Total Revenue',
-              '₹${totalRevenue.toStringAsFixed(2)}', 
-              Icons.currency_rupee,
-             Colors.teal,
-),
-          ],
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Order Details',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ],
-    ),
-  );
-}
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: 16,
+                              ),
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    widget.shopName,
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  GridView.count(
+                                    crossAxisCount: 2,
+                                    shrinkWrap: true,
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    childAspectRatio: 1.7,
+                                    children: [
+                                      _statCard(
+                                        'Total Orders',
+                                        totalOrders.toString(),
+                                        Icons.receipt_long,
+                                        Colors.blue,
+                                      ),
+                                      _statCard(
+                                        'Pending',
+                                        pendingOrders.toString(),
+                                        Icons.pending_actions,
+                                        Colors.orange,
+                                      ),
+                                      _statCard(
+                                        'Printing',
+                                        printingOrders.toString(),
+                                        Icons.print,
+                                        Colors.green,
+                                      ),
+                                      _statCard(
+                                        'Completed',
+                                        completedOrders.toString(),
+                                        Icons.check_circle,
+                                        Colors.purple,
+                                      ),
+                                      _statCard(
+                                        'Total Revenue',
+                                        '₹${totalRevenue.toStringAsFixed(2)}',
+                                        Icons.currency_rupee,
+                                        Colors.teal,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    'Order Details',
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
 
-final order = Map<String, dynamic>.from(orders[index - 1]);
-                          
-final bool isEmergency = order['isEmergency'] == true;
+                          final order =
+                              Map<String, dynamic>.from(
+                            orders[index - 1],
+                          );
 
-                          final String orderId =
-                              getValue(
+                          final bool isEmergency =
+                              order['isEmergency'] == true;
+
+                          final String orderId = getValue(
                             order['_id'],
                             '',
                           );
 
-                          final String fileName =
-                              getValue(
+                          final String fileName = getValue(
                             order['fileName'],
                             'Unknown file',
                           );
 
-                          final String shopName =
-                              getValue(
+                          final String shopName = getValue(
                             order['shopName'],
                             'Unknown shop',
                           );
 
-                          final String status =
-                              getValue(
+                          final String status = getValue(
                             order['status'],
                             'Confirmed',
                           );
 
-                          final String paymentMethod =
-                              getValue(
+                          final String deliveryOption = getValue(
+                            order['deliveryOption'],
+                            'Self-Pickup',
+                          );
+
+                          final String deliveryStatus = getValue(
+                            order['deliveryStatus'],
+                            'Not Assigned',
+                          );
+
+                          final String paymentMethod = getValue(
                             order['paymentMethod'],
                             'Not available',
                           );
 
-                          final String colorMode =
-                              getValue(
+                          final String colorMode = getValue(
                             order['colorMode'],
                             'Not available',
                           );
 
-                          final String printSide =
-                              getValue(
+                          final String printSide = getValue(
                             order['printSide'],
                             'Not available',
                           );
 
-                          final String paperSize =
-                              getValue(
+                          final String paperSize = getValue(
                             order['paperSize'],
                             'Not available',
                           );
 
-                          final String copies =
-                              getValue(
+                          final String copies = getValue(
                             order['copies'],
                             'Not available',
                           );
 
-                          final String pageRange =
-                              getValue(
+                          final String pageRange = getValue(
                             order['pageRange'],
                             'Not available',
                           );
@@ -3596,309 +3833,306 @@ final bool isEmergency = order['isEmergency'] == true;
                           final dynamic amountValue =
                               order['amount'];
 
-                          final String amount =
-                              amountValue == null
-                                  ? '₹0.00'
-                                  : '₹${double.tryParse(amountValue.toString())?.toStringAsFixed(2) ?? amountValue}';
+                          final String amount = amountValue == null
+                              ? '₹0.00'
+                              : '₹${double.tryParse(amountValue.toString())?.toStringAsFixed(2) ?? amountValue}';
 
                           final Color currentStatusColor =
                               statusColor(status);
 
+                          final bool isUpdating =
+                              updatingOrderId == orderId;
+
                           return Card(
-                            margin:
-                                const EdgeInsets.only(
+                            margin: const EdgeInsets.only(
                               bottom: 18,
                             ),
                             elevation: 3,
-
-                            shape:
-                                RoundedRectangleBorder(
+                            shape: RoundedRectangleBorder(
                               borderRadius:
                                   BorderRadius.circular(18),
                             ),
-
                             child: Padding(
-                              padding:
-                                  const EdgeInsets.all(18),
-
+                              padding: const EdgeInsets.all(18),
                               child: Column(
                                 crossAxisAlignment:
                                     CrossAxisAlignment.start,
-
                                 children: [
-                                  // Order header
                                   Row(
                                     children: [
                                       Container(
                                         padding:
-                                            const EdgeInsets.all(
-                                          12,
-                                        ),
-
-                                        decoration:
-                                            BoxDecoration(
-                                          color: Colors
-                                              .blue.shade50,
+                                            const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: Colors.blue.shade50,
                                           borderRadius:
-                                              BorderRadius
-                                                  .circular(12),
+                                              BorderRadius.circular(12),
                                         ),
-
                                         child: const Icon(
                                           Icons.print,
                                           color: Colors.blue,
                                           size: 30,
                                         ),
                                       ),
-
-                                      const SizedBox(
-                                        width: 12,
-                                      ),
-
+                                      const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment:
-                                              CrossAxisAlignment
-                                                  .start,
-
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               shopName,
-                                              style:
-                                                  const TextStyle(
+                                              style: const TextStyle(
                                                 fontSize: 18,
                                                 fontWeight:
-                                                    FontWeight
-                                                        .bold,
+                                                    FontWeight.bold,
                                               ),
                                             ),
-
-                                            const SizedBox(
-                                              height: 5,
-                                            ),
-
+                                            const SizedBox(height: 5),
                                             Text(
                                               fileName,
                                               maxLines: 2,
                                               overflow:
-                                                  TextOverflow
-                                                      .ellipsis,
-                                              style:
-                                                  const TextStyle(
-                                                color:
-                                                    Colors.grey,
+                                                  TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.grey,
                                               ),
                                             ),
-
                                             if (isEmergency) ...[
-  const SizedBox(height: 8),
-  Container(
-    padding: const EdgeInsets.symmetric(
-      horizontal: 10,
-      vertical: 6,
-    ),
-    decoration: BoxDecoration(
-      color: Colors.red.shade50,
-      border: Border.all(
-        color: Colors.red,
-      ),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: const Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.bolt,
-          color: Colors.red,
-          size: 16,
-        ),
-        SizedBox(width: 5),
-        Text(
-          'EMERGENCY',
-          style: TextStyle(
-            color: Colors.red,
-            fontWeight: FontWeight.bold,
-            fontSize: 12,
-          ),
-        ),
-      ],
-    ),
-  ),
-],
+                                              const SizedBox(height: 8),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets
+                                                        .symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 6,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      Colors.red.shade50,
+                                                  border: Border.all(
+                                                    color: Colors.red,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius
+                                                          .circular(8),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.bolt,
+                                                      color: Colors.red,
+                                                      size: 16,
+                                                    ),
+                                                    SizedBox(width: 5),
+                                                    Text(
+                                                      'EMERGENCY',
+                                                      style: TextStyle(
+                                                        color: Colors.red,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        fontSize: 12,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
                                           ],
                                         ),
                                       ),
                                     ],
                                   ),
 
-                                  const SizedBox(
-                                    height: 18,
-                                  ),
+                                  const SizedBox(height: 18),
 
-                                  // Status
                                   Container(
                                     width: double.infinity,
-
-                                    padding:
-                                        const EdgeInsets
-                                            .symmetric(
+                                    padding: const EdgeInsets.symmetric(
                                       horizontal: 14,
                                       vertical: 10,
                                     ),
-
-                                    decoration:
-                                        BoxDecoration(
-                                      color:
-                                          currentStatusColor
-                                              .withOpacity(0.1),
+                                    decoration: BoxDecoration(
+                                      color: currentStatusColor
+                                          .withOpacity(0.1),
                                       borderRadius:
-                                          BorderRadius
-                                              .circular(12),
+                                          BorderRadius.circular(12),
                                     ),
-
                                     child: Row(
                                       children: [
                                         Icon(
                                           Icons.circle,
                                           size: 12,
-                                          color:
-                                              currentStatusColor,
+                                          color: currentStatusColor,
                                         ),
-
-                                        const SizedBox(
-                                          width: 8,
-                                        ),
-
+                                        const SizedBox(width: 8),
                                         const Text(
                                           'Status',
                                           style: TextStyle(
-                                            fontWeight:
-                                                FontWeight
-                                                    .w600,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
-
                                         const Spacer(),
-
                                         Text(
                                           status,
                                           style: TextStyle(
-                                            color:
-                                                currentStatusColor,
-                                            fontWeight:
-                                                FontWeight.bold,
+                                            color: currentStatusColor,
+                                            fontWeight: FontWeight.bold,
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
 
-                                  const SizedBox(
-                                    height: 18,
+                                  const SizedBox(height: 14),
+
+                                  _shopDetailRow(
+                                    Icons.local_shipping_outlined,
+                                    'Delivery Option',
+                                    deliveryOption,
                                   ),
+
+                                  if (deliveryOption ==
+                                      'Home Delivery') ...[
+                                    const SizedBox(height: 10),
+                                    _shopDetailRow(
+                                      Icons.delivery_dining,
+                                      'Delivery Status',
+                                      deliveryStatus,
+                                    ),
+                                  ],
+
+                                  const SizedBox(height: 18),
 
                                   _shopDetailRow(
                                     Icons.copy,
                                     'Copies',
                                     copies,
                                   ),
-
-                                  const SizedBox(
-                                    height: 10,
-                                  ),
-
+                                  const SizedBox(height: 10),
                                   _shopDetailRow(
                                     Icons.palette_outlined,
                                     'Color',
                                     colorMode,
                                   ),
-
-                                  const SizedBox(
-                                    height: 10,
-                                  ),
-
+                                  const SizedBox(height: 10),
                                   _shopDetailRow(
                                     Icons.flip,
                                     'Print Side',
                                     printSide,
                                   ),
-
-                                  const SizedBox(
-                                    height: 10,
-                                  ),
-
+                                  const SizedBox(height: 10),
                                   _shopDetailRow(
                                     Icons.description_outlined,
                                     'Paper Size',
                                     paperSize,
                                   ),
-
-                                  const SizedBox(
-                                    height: 10,
-                                  ),
-
+                                  const SizedBox(height: 10),
                                   _shopDetailRow(
                                     Icons.view_list,
                                     'Page Range',
                                     pageRange,
                                   ),
-
-                                  const SizedBox(
-                                    height: 10,
-                                  ),
-
+                                  const SizedBox(height: 10),
                                   _shopDetailRow(
                                     Icons.payment,
                                     'Payment',
                                     paymentMethod,
                                   ),
 
-                                  const SizedBox(
-                                    height: 16,
-                                  ),
-
+                                  const SizedBox(height: 16),
                                   const Divider(),
+                                  const SizedBox(height: 10),
 
-                                  const SizedBox(
-                                    height: 10,
-                                  ),
-
-                                  // Amount
                                   Row(
                                     children: [
                                       const Text(
                                         'Total Amount',
                                         style: TextStyle(
                                           fontSize: 16,
-                                          fontWeight:
-                                              FontWeight.bold,
+                                          fontWeight: FontWeight.bold,
                                         ),
                                       ),
-
                                       const Spacer(),
-
                                       Text(
                                         amount,
-                                        style:
-                                            const TextStyle(
+                                        style: const TextStyle(
                                           fontSize: 20,
-                                          fontWeight:
-                                              FontWeight.bold,
+                                          fontWeight: FontWeight.bold,
                                           color: Colors.blue,
                                         ),
                                       ),
                                     ],
                                   ),
 
-                                  const SizedBox(
-                                    height: 16,
-                                  ),
+                                  const SizedBox(height: 16),
 
-                                  // Status button
-                                  statusButton(
-                                    orderId,
-                                    status,
-                                  ),
+                                 // Home Delivery flow
+if (deliveryOption == 'Home Delivery') ...[
+  if (status == 'Confirmed' || status == 'Printing')
+    statusButton(orderId, status)
+  else if (status == 'Ready for Pickup' &&
+      deliveryStatus == 'Accepted')
+    SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: ElevatedButton.icon(
+        onPressed: isUpdating
+            ? null
+            : () => handoverToDeliveryPartner(orderId),
+        icon: const Icon(Icons.delivery_dining),
+        label: isUpdating
+            ? const SizedBox(
+                height: 22,
+                width: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Text(
+                'Hand Over to Delivery Partner',
+                textAlign: TextAlign.center,
+              ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.green,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+    )
+  else
+    Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.blue.shade50,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        deliveryStatus == 'Handed Over'
+            ? 'Documents handed over to delivery partner.'
+            : deliveryStatus == 'Delivered'
+                ? 'Delivery completed successfully.'
+                : deliveryStatus == 'Accepted'
+                    ? 'Delivery partner accepted. Waiting for printing to finish.'
+                    : deliveryStatus == 'Requested'
+                        ? 'Waiting for delivery partner acceptance.'
+                        : 'Waiting for delivery process.',
+        style: const TextStyle(
+          fontWeight: FontWeight.w600,
+          color: Colors.blue,
+        ),
+      ),
+    ),
+] else ...[
+  // Self-Pickup flow
+  statusButton(orderId, status),
+], 
                                 ],
                               ),
                             ),
@@ -3921,18 +4155,14 @@ final bool isEmergency = order['isEmergency'] == true;
           size: 18,
           color: Colors.grey,
         ),
-
         const SizedBox(width: 8),
-
         Text(
           title,
           style: const TextStyle(
             fontWeight: FontWeight.w600,
           ),
         ),
-
         const Spacer(),
-
         Flexible(
           child: Text(
             value,

@@ -20,6 +20,7 @@ const client = new MongoClient(process.env.MONGODB_URI, {
 let ordersCollection;
 let shopsCollection;
 let shopAccountsCollection;
+let deliveryPartnersCollection;
 
 // Connect to MongoDB
 async function connectDatabase() {
@@ -31,6 +32,7 @@ async function connectDatabase() {
     ordersCollection = database.collection("orders");
     shopsCollection = database.collection("shops");
     shopAccountsCollection = database.collection("shopAccounts");
+    deliveryPartnersCollection = database.collection("deliveryPartners");
     const shopCount = await shopsCollection.countDocuments();
 
 if (shopCount === 0) {
@@ -164,6 +166,58 @@ for (const account of defaultAccounts) {
     console.log(`Shop account created: ${account.username}`);
   }
 }
+
+// Create default delivery partner accounts
+const defaultDeliveryPartners = [
+  {
+    name: "Delivery Partner 1",
+    username: process.env.DELIVERY_PARTNER_1_USERNAME,
+    password: process.env.DELIVERY_PARTNER_1_PASSWORD,
+  },
+  {
+    name: "Delivery Partner 2",
+    username: process.env.DELIVERY_PARTNER_2_USERNAME,
+    password: process.env.DELIVERY_PARTNER_2_PASSWORD,
+  },
+  {
+    name: "Delivery Partner 3",
+    username: process.env.DELIVERY_PARTNER_3_USERNAME,
+    password: process.env.DELIVERY_PARTNER_3_PASSWORD,
+  },
+];
+
+for (const partner of defaultDeliveryPartners) {
+  if (!partner.username || !partner.password) {
+    throw new Error(
+      "Delivery partner credentials are missing in .env"
+    );
+  }
+
+  const existingPartner =
+    await deliveryPartnersCollection.findOne({
+      username: partner.username,
+    });
+
+  if (!existingPartner) {
+    const hashedPassword = await bcrypt.hash(
+      partner.password,
+      10
+    );
+
+    await deliveryPartnersCollection.insertOne({
+      name: partner.name,
+      username: partner.username,
+      password: hashedPassword,
+      available: true,
+      createdAt: new Date(),
+    });
+
+    console.log(
+      `Delivery partner account created: ${partner.name}`
+    );
+  }
+}
+
     console.log("MongoDB connected successfully!");
   } catch (error) {
     console.error("MongoDB connection error:", error);
@@ -264,6 +318,289 @@ app.post("/api/shop-login", async (req, res) => {
   }
 });
 
+
+// Delivery Partner Login API
+app.post("/api/delivery-partner-login", async (req, res) => {
+  try {
+    const { username, password } = req.body;
+
+    if (!username || !password) {
+      return res.status(400).json({
+        message: "Username and password are required",
+      });
+    }
+
+    const partner = await deliveryPartnersCollection.findOne({
+      username: username,
+    });
+
+    if (!partner) {
+      return res.status(401).json({
+        message: "Invalid username or password",
+      });
+    }
+
+    const passwordMatches = await bcrypt.compare(
+      password,
+      partner.password
+    );
+
+    if (!passwordMatches) {
+      return res.status(401).json({
+        message: "Invalid username or password",
+      });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({
+        message: "JWT_SECRET is not configured",
+      });
+    }
+
+    const token = jwt.sign(
+      {
+        partnerId: partner._id.toString(),
+        partnerName: partner.name,
+        username: partner.username,
+        role: "deliveryPartner",
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: "8h" }
+    );
+
+    res.status(200).json({
+      message: "Delivery partner login successful",
+      token: token,
+      partnerName: partner.name,
+    });
+
+  } catch (error) {
+    console.error("Delivery partner login error:", error);
+
+    res.status(500).json({
+      message: "Delivery partner login failed",
+    });
+  }
+});
+
+// Verify Delivery Partner Token
+function verifyDeliveryPartnerToken(req, res, next) {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({
+      message: "Authentication token required",
+    });
+  }
+
+  const token = authHeader.split(" ")[1];
+
+  try {
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET
+    );
+
+    if (decoded.role !== "deliveryPartner") {
+      return res.status(403).json({
+        message: "Access denied",
+      });
+    }
+
+    req.deliveryPartner = decoded;
+    next();
+  } catch (error) {
+    return res.status(401).json({
+      message: "Invalid or expired token",
+    });
+  }
+}
+
+
+// Get Delivery Partner Requests
+app.get(
+  "/api/delivery-partner/requests",
+  verifyDeliveryPartnerToken,
+  async (req, res) => {
+    try {
+      const partnerName = req.deliveryPartner.partnerName;
+
+      const orders = await ordersCollection
+        .find({
+          deliveryOption: "Home Delivery",
+          deliveryPartner: partnerName,
+          deliveryStatus: {
+  $in: ["Requested", "Accepted", "Handed Over", "Picked Up", "Delivered"],
+},
+        })
+        .sort({ deliveryRequestedAt: -1 })
+        .toArray();
+
+      res.status(200).json(orders);
+    } catch (error) {
+      console.error("Delivery requests error:", error);
+
+      res.status(500).json({
+        message: "Failed to fetch delivery requests",
+      });
+    }
+  }
+);
+
+
+// Accept Delivery Request
+app.put(
+  "/api/delivery-partner/accept/:id",
+  verifyDeliveryPartnerToken,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const partnerName = req.deliveryPartner.partnerName;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({
+          message: "Invalid order ID",
+        });
+      }
+
+      const result = await ordersCollection.updateOne(
+        {
+          _id: new ObjectId(id),
+          deliveryOption: "Home Delivery",
+          deliveryPartner: partnerName,
+          deliveryStatus: "Requested",
+        },
+        {
+          $set: {
+            deliveryStatus: "Accepted",
+            deliveryAcceptedAt: new Date(),
+          },
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({
+          message: "Delivery request not found or already accepted",
+        });
+      }
+
+      res.status(200).json({
+        message: "Delivery accepted successfully",
+      });
+
+    } catch (error) {
+      console.error("Accept delivery error:", error);
+
+      res.status(500).json({
+        message: "Failed to accept delivery",
+      });
+    }
+  }
+);
+
+
+// Mark Delivery as Picked Up
+app.put(
+  "/api/delivery-partner/pickup/:id",
+  verifyDeliveryPartnerToken,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const partnerName = req.deliveryPartner.partnerName;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({
+          message: "Invalid order ID",
+        });
+      }
+
+      const result = await ordersCollection.updateOne(
+        {
+          _id: new ObjectId(id),
+          deliveryOption: "Home Delivery",
+          deliveryPartner: partnerName,
+          deliveryStatus: "Handed Over",
+        },
+        {
+          $set: {
+            deliveryStatus: "Picked Up",
+            deliveryPickedUpAt: new Date(),
+          },
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({
+          message: "Order not found or not ready for pickup",
+        });
+      }
+
+      res.status(200).json({
+        message: "Documents picked up successfully",
+      });
+    } catch (error) {
+      console.error("Pickup error:", error);
+
+      res.status(500).json({
+        message: "Failed to update pickup status",
+      });
+    }
+  }
+);
+
+
+// Mark Delivery as Delivered
+app.put(
+  "/api/delivery-partner/deliver/:id",
+  verifyDeliveryPartnerToken,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const partnerName = req.deliveryPartner.partnerName;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({
+          message: "Invalid order ID",
+        });
+      }
+
+      const result = await ordersCollection.updateOne(
+        {
+          _id: new ObjectId(id),
+          deliveryOption: "Home Delivery",
+          deliveryPartner: partnerName,
+          deliveryStatus: "Picked Up",
+        },
+        {
+          $set: {
+            deliveryStatus: "Delivered",
+            deliveryDeliveredAt: new Date(),
+            status: "Completed",
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({
+          message: "Order not found or not yet picked up",
+        });
+      }
+
+      res.status(200).json({
+        message: "Order delivered successfully",
+      });
+    } catch (error) {
+      console.error("Delivery completion error:", error);
+
+      res.status(500).json({
+        message: "Failed to update delivery status",
+      });
+    }
+  }
+);
+
+
 // Create Order API
 app.post("/api/orders", async (req, res) => {
   try {
@@ -311,6 +648,59 @@ console.log("Collection: orders");
     });
   }
 });
+
+
+
+// Shop hands over the printed documents to the delivery partner
+app.put(
+  "/api/shop/orders/:id/handover",
+  verifyShopToken,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const shopName = req.shop.shopName;
+
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).json({
+          message: "Invalid order ID",
+        });
+      }
+
+      const result = await ordersCollection.updateOne(
+        {
+          _id: new ObjectId(id),
+          shopName: shopName,
+          deliveryOption: "Home Delivery",
+          status: "Ready for Pickup",
+          deliveryStatus: "Accepted",
+        },
+        {
+          $set: {
+            deliveryStatus: "Handed Over",
+            deliveryHandedOverAt: new Date(),
+          },
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({
+          message: "Order not found or not ready for handover",
+        });
+      }
+
+      res.status(200).json({
+        message: "Documents handed over to delivery partner successfully",
+      });
+    } catch (error) {
+      console.error("Handover error:", error);
+
+      res.status(500).json({
+        message: "Failed to hand over documents",
+      });
+    }
+  }
+);
+
 
 // Get All Orders API
 app.get("/api/orders", async (req, res) => {
@@ -521,6 +911,116 @@ app.get("/api/shops/:shopName/queue", async (req, res) => {
 
     res.status(500).json({
       message: "Failed to predict queue",
+    });
+  }
+});
+
+app.put(
+  "/api/delivery-partner/location/:id",
+  verifyDeliveryPartnerToken,
+  async (req, res) => {
+    try {
+      const { latitude, longitude } = req.body;
+      const orderId = req.params.id;
+      const partnerName = req.deliveryPartner.partnerName;
+
+      if (
+        typeof latitude !== "number" ||
+        typeof longitude !== "number"
+      ) {
+        return res.status(400).json({
+          message: "Valid latitude and longitude are required",
+        });
+      }
+
+      if (!ObjectId.isValid(orderId)) {
+        return res.status(400).json({
+          message: "Invalid order ID",
+        });
+      }
+
+      const result = await ordersCollection.updateOne(
+        {
+          _id: new ObjectId(orderId),
+          deliveryOption: "Home Delivery",
+          deliveryPartner: partnerName,
+          deliveryStatus: "Picked Up",
+        },
+        {
+          $set: {
+            deliveryLatitude: latitude,
+            deliveryLongitude: longitude,
+            deliveryLocationUpdatedAt: new Date(),
+          },
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({
+          message: "Active delivery order not found",
+        });
+      }
+
+      res.json({
+        message: "Delivery location updated successfully",
+      });
+    } catch (error) {
+      console.error("Location update error:", error);
+      res.status(500).json({
+        message: "Failed to update delivery location",
+      });
+    }
+  }
+);
+
+app.get("/api/orders/:id/delivery-location", async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid order ID",
+      });
+    }
+
+    const order = await ordersCollection.findOne(
+      { _id: new ObjectId(req.params.id) },
+      {
+        projection: {
+          deliveryOption: 1,
+          deliveryStatus: 1,
+          deliveryLatitude: 1,
+          deliveryLongitude: 1,
+          deliveryLocationUpdatedAt: 1,
+        },
+      }
+    );
+
+    if (!order || order.deliveryOption !== "Home Delivery") {
+      return res.status(404).json({
+        message: "Delivery order not found",
+      });
+    }
+
+    if (
+      order.deliveryLatitude == null ||
+      order.deliveryLongitude == null
+    ) {
+      return res.json({
+        locationAvailable: false,
+        message: "Waiting for delivery partner location",
+      });
+    }
+
+    res.json({
+      locationAvailable: true,
+      latitude: order.deliveryLatitude,
+      longitude: order.deliveryLongitude,
+      deliveryStatus: order.deliveryStatus,
+      updatedAt: order.deliveryLocationUpdatedAt,
+    });
+  } catch (error) {
+    console.error("Get delivery location error:", error);
+    res.status(500).json({
+      message: "Failed to get delivery location",
     });
   }
 });
